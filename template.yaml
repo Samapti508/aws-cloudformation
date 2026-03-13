@@ -1,0 +1,90 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Agentic AI Infrastructure (Lambda + API Gateway + S3 + Bedrock)
+
+Resources:
+
+  # Runtime Data Bucket
+  AgentDataBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: my-agentic-data-bucket-2-samapti508
+
+  # Lambda Execution Role
+  MyRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: agentic-lambda-role-v2
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service:
+                - lambda.amazonaws.com
+            Action:
+              - sts:AssumeRole
+
+  # Lambda Function
+  AgentToolsLambda:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: agent_tools_lambda_2
+      Runtime: python3.11
+      Handler: lambda_function.lambda_handler
+      Role: !Sub "arn:aws:iam::${AWS::AccountId}:role/agentic-lambda-role"
+      Code:
+        S3Bucket: samapti-lambda-artifacts
+        S3Key: lambda_package.zip
+      Timeout: 30
+
+  # API Gateway HTTP API
+  AgentAPI:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: agent-api
+      ProtocolType: HTTP
+
+  # Integration
+  LambdaIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref AgentAPI
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt AgentToolsLambda.Arn
+      PayloadFormatVersion: "2.0"
+
+  # Route
+  AgentRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref AgentAPI
+      RouteKey: "POST /agent"
+      Target: !Join
+        - /
+        - - integrations
+          - !Ref LambdaIntegration
+
+  # Stage
+  DefaultStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref AgentAPI
+      StageName: "$default"
+      AutoDeploy: true
+
+  # Lambda Permission
+  LambdaPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref AgentToolsLambda
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+
+Outputs:
+  CurrentAccountId:
+    Description: "The current AWS Account ID"
+    Value: !Ref "AWS::AccountId"
+
+  ApiEndpoint:
+    Description: API Gateway endpoint
+    Value: !GetAtt AgentAPI.ApiEndpoint
